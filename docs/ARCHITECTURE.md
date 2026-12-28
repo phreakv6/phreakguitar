@@ -14,6 +14,10 @@ plugin, an offline render tool) and to WebAssembly (the browser).
  main thread: UI, presets, tabs (alphaTab), pedal designer, meters
 ```
 
+In the desktop app the same page finds itself in a native web view and uses
+`web/src/nativerig.ts` in place of `rig.ts`: the messages that would go to the
+AudioWorklets go to `RigEngine` instead, and no Web Audio is involved.
+
 ## Repository
 
 ```
@@ -26,6 +30,8 @@ engine/            C++20 DSP core, no framework dependencies
   wasm/api.cpp     the C API the browser calls
 amps/, pedals/     the factory circuits: SPICE netlists (see below)
 web/               Vite + TypeScript app; web/src/worklet/ is the AudioWorklet
+src/app/           the desktop app: audio device, window, and the bridge to the page
+src/host/          RigEngine (the whole rig, driven by the page's messages), cab convolution
 src/plugin/        JUCE plugin, a thin host around engine/
 tests/             Catch2 unit tests and golden WAVs
 tools/             render tool, ngspice comparison, drawing checker, IR synthesis

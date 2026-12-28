@@ -59,6 +59,8 @@ export interface RigOptions {
   /** 'low' asks Chrome for its smallest buffer (latencyHint 0): about 3 ms
       less on a Mac, with less margin before dropouts. */
   buffer: 'standard' | 'low';
+  /** The desktop app's buffer, in samples (it can go below the browser's). */
+  bufferFrames?: number;
   /** Start without opening an input (no microphone prompt): for the demo
       guitar. setInput opens one later. */
   noInput?: boolean;
@@ -73,6 +75,19 @@ type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
 // Voice processing off: it is designed for speech and wrecks a guitar
 // signal (and adds latency).
 const rawAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+/** What the page uses of a rig: Rig in the browser, NativeRig in the
+    desktop app. */
+export type RigApi = Omit<Pick<Rig, keyof Rig>, 'ctx' | 'startTuner' | 'lagHistory'> & {
+  readonly ctx: {
+    readonly sampleRate: number;
+    readonly currentTime: number;
+    readonly baseLatency: number;
+    readonly outputLatency: number;
+    decodeAudioData(bytes: ArrayBuffer): Promise<AudioBuffer>;
+  };
+  startTuner(): Pick<AnalyserNode, 'getFloatTimeDomainData'>;
+};
 
 export class Rig {
   readonly ctx: SinkContext;

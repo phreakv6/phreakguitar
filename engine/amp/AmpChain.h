@@ -117,8 +117,13 @@ public:
     }
 
     /** Amp slot: a circuit amp replaces the built-in Tweed '59; null brings
-        it back. Same threading rules as setPedal(). */
-    void setCircuitAmp (std::unique_ptr<CircuitAmp> a) { circuitAmp = std::move (a); }
+        it back. Same threading rules as setPedal(). Returns the old amp, so
+        the caller can choose where it's freed. */
+    std::unique_ptr<CircuitAmp> setCircuitAmp (std::unique_ptr<CircuitAmp> a)
+    {
+        std::swap (circuitAmp, a);
+        return a;
+    }
     CircuitAmp* getCircuitAmp() { return circuitAmp.get(); }
 
     /** In place; n <= maximumBlockSize. */

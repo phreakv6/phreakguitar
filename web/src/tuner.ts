@@ -5,7 +5,7 @@ import { detectPitch, noteOf } from './pitch.ts';
 
 export interface TunerOptions {
   /** The dry input to read, or null when the rig is off. */
-  input: () => AnalyserNode | null;
+  input: () => Pick<AnalyserNode, 'getFloatTimeDomainData'> | null;
   /** Called when muting starts / stops. */
   mute: (on: boolean) => void;
   sampleRate: () => number;

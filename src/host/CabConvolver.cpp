@@ -75,12 +75,24 @@ bool CabConvolver::loadFromStream (std::unique_ptr<juce::InputStream> stream)
     if (! ir)
         return false;
 
-    const auto stereo = ir->buffer.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes
-                                                         : juce::dsp::Convolution::Stereo::no;
-    convolution.loadImpulseResponse (std::move (ir->buffer), ir->sampleRate, stereo,
+    setIR (std::move (ir->buffer), ir->sampleRate);
+    return true;
+}
+
+void CabConvolver::loadSamples (juce::AudioBuffer<float> samples, double sampleRate)
+{
+    samples.applyGain (irLevelMatchGain (samples.getArrayOfReadPointers(), samples.getNumChannels(),
+                                         samples.getNumSamples(), sampleRate));
+    setIR (std::move (samples), sampleRate);
+}
+
+void CabConvolver::setIR (juce::AudioBuffer<float> ir, double sampleRate)
+{
+    const auto stereo = ir.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes
+                                                 : juce::dsp::Convolution::Stereo::no;
+    convolution.loadImpulseResponse (std::move (ir), sampleRate, stereo,
                                      juce::dsp::Convolution::Trim::yes,
                                      juce::dsp::Convolution::Normalise::no);
-    return true;
 }
 
 void CabConvolver::process (juce::dsp::ProcessContextReplacing<float> context)

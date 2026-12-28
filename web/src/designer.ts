@@ -3,6 +3,7 @@
 // and hands it back to be re-solved and heard at once. Factory pedals are
 // read-only here: fork one first.
 
+import { nativeSaveFile, onDesktop } from './nativerig.ts';
 import { factoryPedals, type PedalInfo } from './pedals.ts';
 import { drawAddedPart } from './schematic.ts';
 
@@ -399,7 +400,8 @@ function partsCsv(parts: Part[], models: Map<string, string>): string {
   return ['Part,Type,Value', ...rows].join('\n') + '\n';
 }
 
-function download(name: string, text: string, type: string): void {
+export function download(name: string, text: string, type: string): void {
+  if (onDesktop) return void nativeSaveFile(name, text);
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   a.click();

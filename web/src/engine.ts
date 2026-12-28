@@ -13,7 +13,7 @@ export const Param = {
 
 /** Pedal slots in front of the amp (engine AmpChain::numPedalSlots). */
 export type LooperState = 'off' | 'empty' | 'recording' | 'playing' | 'overdubbing' | 'stopped';
-const looperStates: LooperState[] = ['off', 'empty', 'recording', 'playing', 'overdubbing', 'stopped'];
+export const looperStates: LooperState[] = ['off', 'empty', 'recording', 'playing', 'overdubbing', 'stopped'];
 export interface LooperStatus { state: LooperState; canUndo: boolean; canRedo: boolean; length: number; position: number }
 
 /** Probe samples kept per pedal (engine Pedal::probeLength). */

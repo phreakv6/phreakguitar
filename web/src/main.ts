@@ -2,10 +2,11 @@ import './style.css';
 import './migrate.ts'; // first: moves data saved by earlier versions
 import { kindOf, track } from './analytics.ts';
 import { Param, numPedalSlots } from './engine.ts';
-import { Rig, type Meters } from './rig.ts';
+import { Rig, type Meters, type RigApi } from './rig.ts';
+import { NativeRig, nativeDevices, nativeEvents, onDesktop } from './nativerig.ts';
 import { Knob, type KnobSpec } from './ui/knob.ts';
 import { factoryPedals, loadUserPedals, lookOf, saveUserPedals, userPedalInfo, type PedalControl, type PedalInfo } from './pedals.ts';
-import { buildDesigner, forkNetlist, parseParts } from './designer.ts';
+import { buildDesigner, download, forkNetlist, parseParts } from './designer.ts';
 import { buildTabs } from './tabs.ts';
 import { buildStage, type StageItem } from './stage.ts';
 import { buildLooper, looperLabel } from './looperui.ts';
@@ -37,6 +38,7 @@ interface Settings {
   inputChannel: number;
   outputDeviceId?: string;
   buffer: 'standard' | 'low';
+  bufferFrames?: number; // the desktop app's buffer
   /** Pedal slots in signal order (null: empty). */
   board?: (BoardSlot | null)[];
   circuitSlot?: number | null; // whose circuit is shown
@@ -185,7 +187,15 @@ const measureBtn = $<HTMLButtonElement>('#measure');
 const bufferSel = $<HTMLSelectElement>('#buffer');
 
 channelSel.value = String(settings.inputChannel);
-bufferSel.value = settings.buffer;
+if (onDesktop) {
+  bufferSel.replaceChildren(
+    new Option('32 samples (fastest; big rigs may crackle)', '32'),
+    new Option('64 samples (recommended)', '64'),
+    new Option('128 samples (more margin)', '128'),
+    new Option('256 samples (slow computers)', '256'),
+  );
+  bufferSel.value = String(settings.bufferFrames ?? 64);
+} else bufferSel.value = settings.buffer;
 
 const builtInIRs = [
   { name: 'Tweed 4x10', url: tweed410 },
@@ -248,7 +258,7 @@ function logEvent(what: string, value: string | number | boolean): void {
 
 // --- rig --------------------------------------------------------------------
 
-let rig: Rig | null = null;
+let rig: RigApi | null = null;
 
 function applyKnob(id: string): void {
   if (!rig) return;
@@ -302,6 +312,7 @@ async function applyCab(): Promise<void> {
 }
 
 async function listDevices(): Promise<void> {
+  if (onDesktop) return listNativeDevices();
   const devices = await navigator.mediaDevices.enumerateDevices();
   const fill = (sel: HTMLSelectElement, kind: MediaDeviceKind, selected?: string) => {
     sel.replaceChildren(new Option('System default', ''));
@@ -313,6 +324,20 @@ async function listDevices(): Promise<void> {
   fill(outputSel, 'audiooutput', settings.outputDeviceId);
   outputSel.disabled = !('setSinkId' in AudioContext.prototype);
   deviceAccess.hidden = devicesListed(devices);
+}
+
+/** The desktop app sees every device from the start, and goes by name. */
+async function listNativeDevices(): Promise<void> {
+  const { inputs, outputs } = await nativeDevices();
+  const fill = (sel: HTMLSelectElement, first: string, names: string[], selected = '') => {
+    sel.replaceChildren(new Option(first, ''), ...names.map((n) => new Option(n, n)));
+    // One that's unplugged stays chosen, and says so.
+    if (selected && !names.includes(selected)) sel.add(new Option(`${selected} (not connected)`, selected));
+    sel.value = selected;
+  };
+  fill(inputSel, 'System default', inputs, settings.inputDeviceId);
+  fill(outputSel, 'Same as the input (fastest)', outputs, settings.outputDeviceId);
+  deviceAccess.hidden = true;
 }
 
 // Until the microphone is allowed, browsers hide which devices there are
@@ -365,6 +390,7 @@ const onPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width
 // Before the browser's own microphone prompt, say why it's coming: half of
 // first power-ups used to stop at that prompt. Skipped once it's allowed.
 async function micGranted(): Promise<boolean> {
+  if (onDesktop) return true; // macOS asks, when the rig starts
   try {
     return (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state === 'granted';
   } catch {
@@ -418,11 +444,12 @@ async function powerOn(demo = false): Promise<void> {
   powerBtn.classList.add('starting');
   setStatus('Starting…');
   try {
-    rig = await Rig.start({
+    rig = await (onDesktop ? NativeRig : Rig).start({
       inputDeviceId: settings.inputDeviceId || undefined,
       inputChannel: settings.inputChannel,
       outputDeviceId: settings.outputDeviceId || undefined,
       buffer: settings.buffer,
+      bufferFrames: settings.bufferFrames,
       noInput: demo,
       onContext: (ctx) => {
         // Without a click since the page loaded (powering up after a
@@ -439,7 +466,7 @@ async function powerOn(demo = false): Promise<void> {
         addEventListener('keydown', kick, true);
       },
     });
-    if (import.meta.env.DEV) (window as unknown as { phreakguitar: Rig }).phreakguitar = rig; // console/diagnostics
+    if (import.meta.env.DEV) (window as unknown as { phreakguitar: RigApi }).phreakguitar = rig; // console/diagnostics
     rig.onMeters = showMeters;
     rig.onPedalActivity = showPedalActivity;
     rig.onProbe = showProbe;
@@ -535,6 +562,7 @@ powerBtn.addEventListener('click', () => {
 inputSel.addEventListener('change', async () => {
   settings.inputDeviceId = inputSel.value || undefined;
   saveSettings();
+  if (onDesktop) return restartRig();
   if (rig) {
     try {
       await rig.setInput(settings.inputDeviceId, settings.inputChannel);
@@ -555,6 +583,7 @@ channelSel.addEventListener('change', async () => {
 outputSel.addEventListener('change', async () => {
   settings.outputDeviceId = outputSel.value || undefined;
   saveSettings();
+  if (onDesktop) return restartRig();
   if (rig) {
     try {
       await rig.setOutputDevice(outputSel.value);
@@ -1355,15 +1384,26 @@ renderBoard();
 
 // The buffer size is fixed when the AudioContext is created: restart.
 bufferSel.addEventListener('change', async () => {
-  settings.buffer = bufferSel.value === 'low' ? 'low' : 'standard';
+  if (onDesktop) settings.bufferFrames = Number(bufferSel.value);
+  else settings.buffer = bufferSel.value === 'low' ? 'low' : 'standard';
   saveSettings();
-  if (rig) {
-    const demo = demoKind, demoOnly = !rig.hasInput;
-    await powerOff();
-    await powerOn(demoOnly);
-    if (demo) await playDemo(demo);
-  }
+  await restartRig();
 });
+
+/** Off and on again, for what's fixed while it runs. */
+async function restartRig(): Promise<void> {
+  if (!rig) return;
+  const demo = demoKind, demoOnly = !rig.hasInput;
+  await powerOff();
+  await powerOn(demoOnly);
+  if (demo) await playDemo(demo);
+}
+
+if (onDesktop) {
+  nativeEvents.devicesChanged = () => void listDevices();
+  nativeEvents.restart = () => void restartRig();
+  nativeEvents.stopped = (why) => void powerOff().then(() => setStatus(why, 'error'));
+}
 
 function setGate(on: boolean): void {
   settings.gateOn = on;
@@ -1720,11 +1760,7 @@ presetDelete.addEventListener('click', () => {
 
 // Backup / move to another browser: your presets as a JSON file.
 $('#preset-export').addEventListener('click', () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(userPresets, null, 2)], { type: 'application/json' }));
-  a.download = 'phreakguitar-presets.json';
-  a.click();
-  URL.revokeObjectURL(a.href);
+  download('phreakguitar-presets.json', JSON.stringify(userPresets, null, 2), 'application/json');
 });
 const presetFile = $<HTMLInputElement>('#preset-file');
 $('#preset-import').addEventListener('click', () => presetFile.click());
@@ -1856,7 +1892,7 @@ measureBtn.addEventListener('click', async () => {
   }
 });
 
-navigator.mediaDevices?.addEventListener('devicechange', () => void listDevices());
+if (!onDesktop) navigator.mediaDevices?.addEventListener('devicechange', () => void listDevices());
 void listDevices();
 
 // --- capture: "Send last 30 s to Claude" (dev server only) ---------------------
@@ -2061,12 +2097,12 @@ function showWelcome(): void {
   card.setAttribute('aria-label', 'Welcome');
   card.innerHTML = `
     <h2>Welcome to PhreakGuitar</h2>
-    <p>A guitar rig in your browser: amps and pedals simulated as real circuits.</p>
+    <p>A guitar rig ${onDesktop ? 'on your computer' : 'in your browser'}: amps and pedals simulated as real circuits.</p>
     <ul>
       <li><b>Use an audio interface, and headphones or speakers.</b> A laptop's built-in microphone
         with its speakers will howl with feedback.</li>
-      <li>Press <b>Choose my interface</b> below (it's also in <b>⚙ Settings</b>): allow the microphone so your browser
-        can list your interface, pick its input, channel and output, then flip the <b>power switch</b> at the top right.</li>
+      <li>Press <b>Choose my interface</b> below (it's also in <b>⚙ Settings</b>): ${onDesktop ? '' : `allow the microphone so your browser
+        can list your interface, `}pick its input, channel and output, then flip the <b>power switch</b> at the top right.</li>
       <li>Master starts at −12 dB. Turn it up slowly. Your audio stays on this computer.</li>
     </ul>
     <div class="welcome-actions">
@@ -2094,8 +2130,8 @@ function showWelcome(): void {
   $('main').prepend(card);
 }
 
-const unsupported = !('AudioWorkletNode' in window) || !navigator.mediaDevices?.getUserMedia
-  || typeof WebAssembly === 'undefined';
+const unsupported = !onDesktop && (!('AudioWorkletNode' in window) || !navigator.mediaDevices?.getUserMedia
+  || typeof WebAssembly === 'undefined');
 if (unsupported) {
   setStatus('This browser can\'t run the rig (it needs AudioWorklet, WebAssembly and microphone access). Try Chrome or Edge.', 'error');
   powerBtn.disabled = true;

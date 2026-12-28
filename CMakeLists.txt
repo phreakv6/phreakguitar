@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(PhreakGuitar VERSION 0.1.0 LANGUAGES C CXX)
+project(PhreakGuitar VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -76,10 +76,7 @@ target_link_libraries(phreakguitar_host INTERFACE
     juce::juce_audio_formats
     PhreakGuitarAssets
 )
-target_compile_definitions(phreakguitar_host INTERFACE
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-)
+target_compile_definitions(phreakguitar_host INTERFACE JUCE_USE_CURL=0)
 
 # --- Plugin ------------------------------------------------------------------
 juce_add_plugin(PhreakGuitar
@@ -111,13 +108,54 @@ target_link_libraries(PhreakGuitar
 )
 target_compile_definitions(PhreakGuitar
     PUBLIC
+        JUCE_WEB_BROWSER=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_DISPLAY_SPLASH_SCREEN=0
+)
+
+# --- Desktop app -------------------------------------------------------------
+# The website's own interface (web/dist: build it first with `npm run build`)
+# in a window, with the engine and the audio device native.
+juce_add_gui_app(PhreakGuitarDesktop
+    COMPANY_NAME      "PhreakGuitar"
+    BUNDLE_ID         "com.phreakguitar.desktop"
+    PRODUCT_NAME      "PhreakGuitar Desktop"
+    NEEDS_WEB_BROWSER TRUE
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Your guitar comes in through your audio interface's input. Nothing is recorded or sent anywhere."
+)
+target_sources(PhreakGuitarDesktop PRIVATE
+    src/app/Main.cpp
+    src/app/NativeRig.cpp
+    src/app/MicPermission.mm
+    src/host/RigEngine.cpp
+)
+target_link_libraries(PhreakGuitarDesktop PRIVATE
+    phreakguitar_host
+    juce::juce_audio_devices
+    juce::juce_gui_extra
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags
+    "-framework AVFoundation"
+)
+target_compile_definitions(PhreakGuitarDesktop PRIVATE
+    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:PhreakGuitarDesktop,JUCE_PRODUCT_NAME>"
+    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:PhreakGuitarDesktop,JUCE_VERSION>"
+)
+# Always run, so a new site build gets in even when no C++ changed.
+add_custom_target(PhreakGuitarDesktopApp ALL
+    COMMAND ${CMAKE_COMMAND}
+        -DFROM=${CMAKE_CURRENT_SOURCE_DIR}/web/dist
+        -DBUNDLE=$<TARGET_BUNDLE_DIR:PhreakGuitarDesktop>
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/bundle_web.cmake
+    DEPENDS PhreakGuitarDesktop
+    VERBATIM
 )
 
 # --- Offline render harness --------------------------------------------------
 juce_add_console_app(render PRODUCT_NAME "render")
 target_sources(render PRIVATE tools/render_main.cpp)
+target_compile_definitions(render PRIVATE JUCE_WEB_BROWSER=0)
 target_link_libraries(render PRIVATE
     phreakguitar_host
     juce::juce_recommended_config_flags
@@ -126,6 +164,7 @@ target_link_libraries(render PRIVATE
 # --- CPU timing: which rigs fit in which buffer size --------------------------
 juce_add_console_app(bench PRODUCT_NAME "bench")
 target_sources(bench PRIVATE tools/bench_main.cpp)
+target_compile_definitions(bench PRIVATE JUCE_WEB_BROWSER=0)
 target_link_libraries(bench PRIVATE
     phreakguitar_host
     juce::juce_recommended_config_flags
@@ -142,3 +181,14 @@ target_link_libraries(dsp_tests PRIVATE
 )
 target_compile_definitions(dsp_tests PRIVATE PHREAK_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME dsp_tests COMMAND dsp_tests)
+
+# The desktop app's engine: the page's messages in, audio out.
+juce_add_console_app(rig_tests PRODUCT_NAME "rig_tests")
+target_sources(rig_tests PRIVATE tests/rig_engine_tests.cpp src/host/RigEngine.cpp)
+target_compile_definitions(rig_tests PRIVATE JUCE_WEB_BROWSER=0 PHREAK_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rig_tests PRIVATE
+    phreakguitar_host
+    Catch2::Catch2WithMain
+    juce::juce_recommended_config_flags
+)
+add_test(NAME rig_tests COMMAND rig_tests)

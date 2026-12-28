@@ -37,6 +37,8 @@ public:
 
     bool loadBuiltIn (int index);
     bool loadFile (const juce::File& irFile);
+    /** An IR already decoded (by the desktop app's page). */
+    void loadSamples (juce::AudioBuffer<float> samples, double sampleRate);
 
     const juce::String& getCurrentIRName() const { return irName; }
 
@@ -54,6 +56,7 @@ public:
 
 private:
     bool loadFromStream (std::unique_ptr<juce::InputStream> stream);
+    void setIR (juce::AudioBuffer<float> ir, double sampleRate);
 
     juce::dsp::Convolution convolution;
     juce::String irName { "(none)" };

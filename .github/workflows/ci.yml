@@ -9,13 +9,14 @@ jobs:
   tests:
     # The engine tests are plain C++ (no JUCE), but configuring the project
     # fetches JUCE for the plugin; macOS has what it needs out of the box.
-    runs-on: macos-latest
+    # Intel: the Apple silicon runners were out of capacity for hours at a time.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build the engine tests
-        run: cmake --build build --config Release --target dsp_tests -j 4
+        run: cmake --build build --config Release --target dsp_tests rig_tests -j 4
       - name: Run them
         run: ctest --test-dir build -C Release --output-on-failure
 

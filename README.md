@@ -71,6 +71,22 @@ ctest --test-dir build -C Release
 tools/run_checks.sh   # the full suite; circuit checks need ngspice
 ```
 
+### The desktop app (macOS)
+
+The same interface in a window, with the engine and the audio device native:
+about 5 ms round trip at 64 samples on a Focusrite Scarlett Solo, where Chrome
+manages about 14 ms. It opens your interface directly for both input and output.
+
+```sh
+(cd web && npm run build)      # the interface it shows
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target PhreakGuitarDesktopApp
+open "build/PhreakGuitarDesktop_artefacts/Release/PhreakGuitar Desktop.app"
+```
+
+It keeps its own settings and presets; bring yours over with Export and
+Import under Settings.
+
 ## How it works
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the nodal DK-method
