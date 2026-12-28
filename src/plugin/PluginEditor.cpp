@@ -59,7 +59,13 @@ PhreakGuitarEditor::PhreakGuitarEditor (PhreakGuitarProcessor& p)
     irNameLabel.setJustificationType (juce::Justification::centredLeft);
     irNameLabel.setFont (juce::FontOptions (13.0f));
 
-    setSize (920, 340);
+    if (LatencyPanel::isAvailable())
+    {
+        latencyPanel = std::make_unique<LatencyPanel> (processorRef);
+        addAndMakeVisible (*latencyPanel);
+    }
+
+    setSize (920, latencyPanel != nullptr ? 440 : 340);
     startTimerHz (30);
 }
 
@@ -133,7 +139,7 @@ void PhreakGuitarEditor::paint (juce::Graphics& g)
 
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
-    g.drawText ("PhreakGuitar — dev build", 16, 10, 300, 24, juce::Justification::left);
+    g.drawText ("PhreakGuitar - dev build", 16, 10, 300, 24, juce::Justification::left);
 
     auto drawMeter = [&g] (juce::Rectangle<int> bounds, float level, const juce::String& name)
     {
@@ -164,6 +170,9 @@ void PhreakGuitarEditor::resized()
 {
     auto area = getLocalBounds().reduced (16);
     area.removeFromTop (32); // title row
+
+    if (latencyPanel != nullptr)
+        latencyPanel->setBounds (area.removeFromBottom (110).withTrimmedTop (10));
 
     // Meters on the right edge.
     auto meterColumn = area.removeFromRight (70).reduced (8, 4);

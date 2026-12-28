@@ -101,6 +101,7 @@ void PhreakGuitarProcessor::updateChainParameters()
 void PhreakGuitarProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     chain.prepare (sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    loopback.prepare (sampleRate);
     applyIRSelection();
     updateChainParameters();
     setLatencySamples (chain.getLatencySamples());
@@ -131,6 +132,12 @@ void PhreakGuitarProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();
+
+    if (loopbackMode.load())
+    {
+        loopback.process (buffer.getArrayOfWritePointers(), numIn, numOut, numSamples);
+        return;
+    }
 
     // A guitar is a mono source, but interfaces (e.g. Scarlett Solo) present
     // as stereo devices with the instrument on only one channel. Fold all

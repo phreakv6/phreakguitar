@@ -100,6 +100,7 @@ juce_add_plugin(PhreakGuitar
 target_sources(PhreakGuitar PRIVATE
     src/plugin/PluginProcessor.cpp
     src/plugin/PluginEditor.cpp
+    src/plugin/LatencyPanel.cpp
 )
 target_link_libraries(PhreakGuitar
     PRIVATE
@@ -122,11 +123,19 @@ target_link_libraries(render PRIVATE
     juce::juce_recommended_config_flags
 )
 
+# --- CPU timing: which rigs fit in which buffer size --------------------------
+juce_add_console_app(bench PRODUCT_NAME "bench")
+target_sources(bench PRIVATE tools/bench_main.cpp)
+target_link_libraries(bench PRIVATE
+    phreakguitar_host
+    juce::juce_recommended_config_flags
+)
+
 # --- Tests -------------------------------------------------------------------
 enable_testing()
 # Engine tests are plain C++: no JUCE, so they also prove the engine has
 # no hidden JUCE dependency.
-add_executable(dsp_tests tests/dsp_tests.cpp tests/circuit_tests.cpp tests/looper_tests.cpp)
+add_executable(dsp_tests tests/dsp_tests.cpp tests/circuit_tests.cpp tests/looper_tests.cpp tests/loopback_tests.cpp)
 target_link_libraries(dsp_tests PRIVATE
     phreakguitar_engine
     Catch2::Catch2WithMain

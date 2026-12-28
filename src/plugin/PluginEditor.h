@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "LatencyPanel.h"
 
 class PhreakGuitarEditor : public juce::AudioProcessorEditor,
                         private juce::Timer
@@ -42,6 +43,8 @@ private:
     juce::TextButton loadIRButton { "Load IR..." };
     juce::Label irNameLabel;
     std::unique_ptr<juce::FileChooser> fileChooser;
+
+    std::unique_ptr<LatencyPanel> latencyPanel; // standalone app only
 
     // Meter display state (decayed in timerCallback).
     float inMeterLevel = 0.0f, outMeterLevel = 0.0f;

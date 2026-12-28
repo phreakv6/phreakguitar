@@ -2,6 +2,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "host/HostChain.h"
+#include "host/LoopbackTest.h"
 
 class PhreakGuitarProcessor : public juce::AudioProcessor
 {
@@ -43,6 +44,10 @@ public:
     /** Per-block peak levels for the editor meters (linear gain). */
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f };
 
+    /** While on, the rig is silent and `loopback` owns the audio. */
+    void setLoopbackMode (bool on) { loopbackMode.store (on); }
+    phreak::LoopbackTest loopback;
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -52,6 +57,7 @@ private:
     void applyIRSelection();
 
     phreak::HostChain chain;
+    std::atomic<bool> loopbackMode { false };
 
     /** "builtin:<index>" or an absolute file path. */
     juce::String irSelection { "builtin:0" };

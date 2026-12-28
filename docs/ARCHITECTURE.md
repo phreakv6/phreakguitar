@@ -122,4 +122,5 @@ cmake -B build && cmake --build build      # native engine, tests, render tool, 
 ctest --test-dir build                     # unit tests (solver, devices, effects, looper)
 tools/run_checks.sh                        # golden renders, aliasing, every circuit vs ngspice,
                                            # drawings vs netlists, WASM vs native
+build/bench_artefacts/Release/bench        # CPU: whole rigs at 32/64/128 samples (run it alone)
 ```
