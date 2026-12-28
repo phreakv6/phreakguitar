@@ -100,6 +100,8 @@ export class Rig {
   private cabOn = false;
   private inputChannel = 1;
   private engineLatencyFrames = 0;
+  private inputDeviceId: string | undefined;
+  private inputRequest = 0;
   private lastPre = { inputPeak: 0, pedalFaults: 0, pedalNewtonFailures: 0 };
   // Per slot, in request order: the worklet answers loads in order.
   private pedalReplies: ((r: { error: string | null }) => void)[][] = Array.from({ length: numPedalSlots }, () => []);
@@ -244,11 +246,13 @@ export class Rig {
   }
 
   async setInput(deviceId: string | undefined, channel: number): Promise<void> {
+    const request = ++this.inputRequest;
+    this.inputDeviceId = deviceId;
     this.source?.disconnect();
     this.splitter?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         ...rawAudio,
         deviceId: deviceId ? { exact: deviceId } : undefined,
@@ -256,6 +260,11 @@ export class Rig {
         latency: { ideal: 0 }, // Chrome honours it; not in TS's DOM types yet
       } as MediaTrackConstraints,
     });
+    if (request !== this.inputRequest) { // a later call took over meanwhile
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
     this.source = new MediaStreamAudioSourceNode(this.ctx, { mediaStream: this.stream });
     this.splitter = new ChannelSplitterNode(this.ctx, { numberOfOutputs: Math.max(2, this.inputChannelCount()) });
     this.source.connect(this.splitter);
@@ -328,6 +337,10 @@ export class Rig {
   async setOutputDevice(deviceId: string): Promise<void> {
     if (!this.ctx.setSinkId) throw new Error('This browser cannot choose an output device (needs Chrome/Edge).');
     await this.ctx.setSinkId(deviceId);
+    // The input keeps recording while the output switches, and what queues up
+    // delays everything after it (measured: 25 ms round trip instead of 14).
+    // Reopening the input starts with an empty queue.
+    if (this.stream) await this.setInput(this.inputDeviceId, this.inputChannel);
   }
 
   setParam(id: number, value: number): void {

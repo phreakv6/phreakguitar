@@ -1793,7 +1793,23 @@ function showMeters(m: Meters): void {
 
 const fmtMs = (ms: number) => `${ms.toFixed(1)} ms`;
 
+// An interface played directly reports 6-15 ms; Bluetooth and virtual
+// devices (eqMac and the like, often the system default) add far more.
+const slowOutputMs = 25;
+
+function showSlowOutput(outputMs: number): void {
+  const el = $('#output-slow');
+  const slow = outputMs > slowOutputMs;
+  if (slow) {
+    const text = `This output adds ${Math.round(outputMs)} ms of delay. Choose your audio interface itself here, `
+      + 'not the system default, Bluetooth, or a virtual device such as an equaliser app.';
+    if (el.textContent !== text) el.textContent = text;
+  }
+  el.hidden = !slow;
+}
+
 function showLatency(): void {
+  showSlowOutput(rig ? rig.latency().outputMs : 0);
   if (!rig) {
     $('#lat-estimate').textContent = '—';
     $('#lat-breakdown').textContent = 'Power on to see the signal path latency.';
