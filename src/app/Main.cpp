@@ -30,10 +30,35 @@ juce::String mimeType (const juce::String& extension)
     return found != types.end() ? found->second : "application/octet-stream";
 }
 
+// The player's cab recordings: listed at /__irs, served at /__irs/<file>, as
+// the dev server does (web/vite.config.ts). They stay on this Mac: most may
+// not be passed on, so none are in the repository or on the site.
+juce::File cabFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("PhreakGuitar/IRs");
+}
+
+Web::Resource cabList()
+{
+    juce::Array<juce::var> names;
+    auto files = cabFolder().findChildFiles (juce::File::findFiles | juce::File::ignoreHiddenFiles, false, "*.wav");
+    files.sort();
+    for (const auto& f : files)
+        names.add (f.getFileName());
+    const auto json = juce::JSON::toString (names).toStdString();
+    const auto* bytes = reinterpret_cast<const std::byte*> (json.data());
+    return { { bytes, bytes + json.size() }, "application/json" };
+}
+
 std::optional<Web::Resource> siteFile (const juce::String& url)
 {
-    const auto path = juce::URL::removeEscapeChars (url.upToFirstOccurrenceOf ("?", false, false));
-    const auto root = siteFolder();
+    auto path = juce::URL::removeEscapeChars (url.upToFirstOccurrenceOf ("?", false, false));
+    if (path == "/__irs")
+        return cabList();
+    const bool cab = path.startsWith ("/__irs/");
+    if (cab)
+        path = path.fromFirstOccurrenceOf ("/__irs/", false, false);
+    const auto root = cab ? cabFolder() : siteFolder();
     const auto file = path == "/" ? root.getChildFile ("index.html")
                                   : root.getChildFile (path.trimCharactersAtStart ("/"));
     juce::MemoryBlock data;

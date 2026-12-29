@@ -18,6 +18,15 @@ In the desktop app the same page finds itself in a native web view and uses
 `web/src/nativerig.ts` in place of `rig.ts`: the messages that would go to the
 AudioWorklets go to `RigEngine` instead, and no Web Audio is involved.
 
+### Cabs
+
+Real cabinet recordings only. The desktop app (and the dev server) list and
+use what's in `~/Music/PhreakGuitar/IRs`, and each amp names its recordings in
+`web/src/amps.ts`. The made-up cabs in `resources/irs` (tools/make_ir.py) are
+never listed or fallen back to there; if a recording is missing the app says so.
+They remain only for the public site, because most recordings may not be
+redistributed: don't commit any.
+
 ## Repository
 
 ```

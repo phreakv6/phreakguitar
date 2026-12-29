@@ -26,10 +26,10 @@ export interface AmpInfo {
   face: Face;
   netlist?: string; // absent: the built-in tweed stages
   controls: PedalControl[];
-  /** Cab to switch to when this amp is picked: one of your IRs whose file
-      name matches `userIR` (its cabinet, say /4x?12/), else a built-in. */
-  cab: { userIR?: RegExp; builtin: number };
-  /** Heavy on the CPU: listed only with ?experimental in the URL. */
+  /** Cab to switch to when this amp is picked: recordings of its cabinet by
+      file name, best first; `builtin` is the public site's made-up one. */
+  cab: { real: string[]; builtin: number };
+  /** Heavy on the CPU: in a browser, listed only with ?experimental in the URL. */
   experimental?: boolean;
 }
 
@@ -46,21 +46,25 @@ function circuitAmp(id: string, netlist: string, model: string, cab: AmpInfo['ca
   return { id, name, basedOn, model, face, netlist, controls, cab };
 }
 
-// Cabinet hints for your own IR files (matched on their names).
-const ir4x12 = /4 ?x ?12|412/i;
-const ir2x12 = /2 ?x ?12|212/i;
+// The cab recordings (in the player's folder) that go with each kind of amp.
+const marshall = ['Marshall1960.wav', 'Marshall 1960 4x12 G12T-75.wav'];
+const bassman = ['Fender Bassman 4x10 Jensen P10Q.wav'];
+const deluxe = ['Fender Deluxe Reverb 1x12 Jensen P12R.wav'];
+const hiwatt = ['Hiwatt SE212F 2x12 Fane.wav', ...marshall];
+const orange = ['Orange 2x12 Voice of the World.wav', ...marshall];
+const vox = ['voxCustomBrightM930OnAxis1.wav', 'Vox AC30 2x12 Alnico Blue.wav'];
 
 export const amps: AmpInfo[] = withNames([
-  circuitAmp('tweed-bass', tweedBass, "Tweed 4x10 · '59 bass circuit", { builtin: 0 }),
-  circuitAmp('blackpanel-22', blackPanel22, "Black panel · 22 W · '60s reverb circuit", { builtin: 2 }),
-  circuitAmp('blackpanel-410', blackPanel410, "Black panel · 4x10 · '60s reverb circuit", { builtin: 0 }),
-  circuitAmp('blackpanel-100', blackPanel100, "Black panel · 100 W · '60s reverb circuit", { builtin: 2 }),
-  circuitAmp('brit-45', brit45, "Brit · 45 W · '62 KT66 circuit", { userIR: ir4x12, builtin: 1 }),
-  circuitAmp('brit-plexi', britPlexi, "Brit · 100 W · '68 plexi circuit", { userIR: ir4x12, builtin: 1 }),
-  circuitAmp('brit-800', brit800, "Brit · 100 W · '81 master-volume circuit", { userIR: ir4x12, builtin: 1 }),
-  circuitAmp('brit-clean-100', britClean100, "Brit · 100 W · '70s high-headroom circuit", { userIR: ir4x12, builtin: 1 }),
-  circuitAmp('graphic-120', graphic120, "Brit · 120 W · '70s graphic-panel circuit", { userIR: ir4x12, builtin: 1 }),
-  { ...circuitAmp('hotrod-100', hotRod100, "Hot rod · 100 W · '87 super-lead circuit", { userIR: ir4x12, builtin: 1 }), experimental: true },
-  circuitAmp('boutique-ods', boutiqueOds, "Boutique · 100 W · overdrive-special circuit", { builtin: 2 }),
-  circuitAmp('classa-30', classA30, "Class A · 30 W · '60s top-boost circuit", { userIR: ir2x12, builtin: 2 }),
+  circuitAmp('tweed-bass', tweedBass, "Tweed 4x10 · '59 bass circuit", { real: bassman, builtin: 0 }),
+  circuitAmp('blackpanel-22', blackPanel22, "Black panel · 22 W · '60s reverb circuit", { real: deluxe, builtin: 2 }),
+  circuitAmp('blackpanel-410', blackPanel410, "Black panel · 4x10 · '60s reverb circuit", { real: bassman, builtin: 0 }),
+  circuitAmp('blackpanel-100', blackPanel100, "Black panel · 100 W · '60s reverb circuit", { real: deluxe, builtin: 2 }),
+  circuitAmp('brit-45', brit45, "Brit · 45 W · '62 KT66 circuit", { real: marshall, builtin: 1 }),
+  circuitAmp('brit-plexi', britPlexi, "Brit · 100 W · '68 plexi circuit", { real: marshall, builtin: 1 }),
+  circuitAmp('brit-800', brit800, "Brit · 100 W · '81 master-volume circuit", { real: marshall, builtin: 1 }),
+  circuitAmp('brit-clean-100', britClean100, "Brit · 100 W · '70s high-headroom circuit", { real: hiwatt, builtin: 1 }),
+  circuitAmp('graphic-120', graphic120, "Brit · 120 W · '70s graphic-panel circuit", { real: orange, builtin: 1 }),
+  { ...circuitAmp('hotrod-100', hotRod100, "Hot rod · 100 W · '87 super-lead circuit", { real: marshall, builtin: 1 }), experimental: true },
+  circuitAmp('boutique-ods', boutiqueOds, "Boutique · 100 W · overdrive-special circuit", { real: deluxe, builtin: 2 }),
+  circuitAmp('classa-30', classA30, "Class A · 30 W · '60s top-boost circuit", { real: vox, builtin: 2 }),
 ]);

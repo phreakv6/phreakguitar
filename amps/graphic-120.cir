@@ -15,7 +15,7 @@
 *@control gain label="Gain" taper=audio default=0.5
 *@control bass label="Bass" taper=audio default=0.5
 *@control treble label="Treble" taper=audio default=0.5
-*@control fac label="Voicing" taper=lin default=0 positions="1,2,3,4,5,6"
+*@control fac label="F.A.C." taper=lin default=0 positions="1,2,3,4,5,6"
 *@control boost label="HF Drive" taper=lin default=0.3
 *@control response label="Response" taper=lin default=0.5
 *@power tubes=EL34 nfb=0.25 headroom=36 count=4 pi=12AX7 rectifier=silicon bplus=480 cap=50 idle=150 full=460 rsource=25 response=response

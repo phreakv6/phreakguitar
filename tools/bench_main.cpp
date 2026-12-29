@@ -27,6 +27,8 @@ const std::vector<Rig> rigs {
     { "Clean: blackpanel-22", {}, "blackpanel-22", false },
     { "Vox-style: classa-30", {}, "classa-30", false },
     { "JCM800-style: brit-800", {}, "brit-800", false },
+    { "SLO-style: hotrod-100", {}, "hotrod-100", false },
+    { "green-drive > hotrod-100, maxed", { "green-drive" }, "hotrod-100", true },
     { "green-drive > brit-800", { "green-drive" }, "brit-800", false },
     { "ram-fuzz > brit-plexi", { "ram-fuzz" }, "brit-plexi", false },
     { "phaser + drive > brit-800", { "orange-phaser", "green-drive" }, "brit-800", false },

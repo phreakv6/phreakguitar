@@ -202,15 +202,22 @@ const builtInIRs = [
   { name: 'Brit 4x12', url: brit412 },
   { name: 'Black 1x12', url: black112 },
 ];
+// The made-up cabs above are only for the public site, which can't hand out
+// other people's recordings. Everywhere else the rule is real cabs only:
+// never listed, never fallen back to (docs/ARCHITECTURE.md, "Cabs").
+const realCabsOnly = onDesktop || import.meta.env.DEV;
+if (realCabsOnly) for (const p of factoryPresets) p.level = (p.level ?? 0) + (p.realCabDb ?? 0);
 const builtinGroup = document.createElement('optgroup');
 builtinGroup.label = 'Built-in';
 builtInIRs.forEach((ir, i) => builtinGroup.append(new Option(ir.name, `builtin:${i}`)));
 const userGroup = document.createElement('optgroup');
-userGroup.label = 'Your IRs (~/Music/PhreakGuitar/IRs)';
+userGroup.label = 'Real cabs (Music/PhreakGuitar/IRs)';
+userGroup.hidden = true;
 const savedGroup = document.createElement('optgroup');
-savedGroup.label = 'Saved in this browser';
+savedGroup.label = onDesktop ? 'Loaded from files' : 'Saved in this browser';
 savedGroup.hidden = true;
-cabSel.append(builtinGroup, userGroup, savedGroup);
+if (!realCabsOnly) cabSel.append(builtinGroup);
+cabSel.append(userGroup, savedGroup);
 cabSel.add(new Option('Load IR file…', 'file'));
 cabSel.add(new Option('Off (no cab)', 'off'));
 if (settings.cab === 'file') settings.cab = 'builtin:0'; // the old, unsaved single file
@@ -230,10 +237,11 @@ function showForget(): void {
 }
 void listSavedIRs();
 
-// Dev server only: the IR folder the native plugin uses, listed live.
+// The desktop app and the dev server: the player's own cab folder.
 let userIRNames: string[] = [];
+let cabsListed: Promise<void> = Promise.resolve();
 async function listUserIRs(): Promise<void> {
-  if (!import.meta.env.DEV) return;
+  if (!realCabsOnly) return;
   try {
     userIRNames = await fetch('/__irs').then((r) => r.json());
   } catch {
@@ -241,7 +249,14 @@ async function listUserIRs(): Promise<void> {
   }
   userGroup.replaceChildren(...userIRNames.map((n) => new Option(n.replace(/\.wav$/i, ''), `user:${n}`)));
   userGroup.hidden = userIRNames.length === 0;
-  if (settings.cab.startsWith('user:')) cabSel.value = settings.cab;
+  // A made-up cab from before, or a file that's gone: the amp's own instead.
+  const listed = settings.cab === 'off' || settings.cab.startsWith('saved:')
+    || (settings.cab.startsWith('user:') && userIRNames.includes(settings.cab.slice(5)));
+  if (!listed) {
+    settings.cab = ampCab(currentAmp());
+    saveSettings();
+  }
+  cabSel.value = settings.cab;
 }
 
 // --- event log (for captures) ------------------------------------------------
@@ -285,9 +300,13 @@ function applyAll(): void {
 const irCache = new Map<string, AudioBuffer>();
 async function applyCab(): Promise<void> {
   if (!rig) return;
-  const choice = cabSel.value;
-  if (choice === 'off') return rig.setCab(null);
-  if (choice === 'file') return;
+  await cabsListed;
+  const choice = settings.cab;
+  if (choice === 'off') return rig?.setCab(null);
+  if (choice === '') {
+    setStatus('No cab recordings found: put some .wav files in Music/PhreakGuitar/IRs, then reopen the app.', 'error');
+    return rig?.setCab(null);
+  }
   if (choice.startsWith('saved:')) {
     let buffer = irCache.get(choice);
     if (!buffer) {
@@ -304,11 +323,15 @@ async function applyCab(): Promise<void> {
     : (builtInIRs[Number(choice.split(':')[1])] ?? builtInIRs[0]).url;
   let buffer = irCache.get(url);
   if (!buffer) {
-    const bytes = await fetch(url).then((r) => r.arrayBuffer());
-    buffer = await rig.ctx.decodeAudioData(bytes);
+    const reply = await fetch(url);
+    if (!reply.ok) {
+      setStatus(`Couldn't open the cab ${choice.slice(5)}. Pick another one.`, 'error');
+      return rig?.setCab(null);
+    }
+    buffer = await rig.ctx.decodeAudioData(await reply.arrayBuffer());
     irCache.set(url, buffer);
   }
-  rig.setCab(buffer);
+  if (choice === settings.cab) rig?.setCab(buffer);
 }
 
 async function listDevices(): Promise<void> {
@@ -664,7 +687,7 @@ const ampSel = $<HTMLSelectElement>('#amp-type');
 const ampStatus = $('#amp-status');
 // Experimental amps (too heavy on the CPU for now) only with ?experimental.
 const experimental = new URLSearchParams(location.search).has('experimental');
-const ampListed = (a: AmpInfo) => experimental || !a.experimental || a.id === settings.amp;
+const ampListed = (a: AmpInfo) => experimental || onDesktop || !a.experimental || a.id === settings.amp;
 for (const a of amps) if (ampListed(a)) ampSel.add(new Option(a.name, a.id));
 ampSel.value = amps.some((a) => a.id === settings.amp) ? settings.amp! : amps[0].id;
 const currentAmp = (): AmpInfo => amps.find((a) => a.id === ampSel.value) ?? amps[0];
@@ -796,14 +819,16 @@ ampSel.addEventListener('change', async () => {
   await applyCab();
 });
 
-/** The amp's own cab: your IR of it if you have that file, else built-in. */
+/** The amp's own cab. With real cabs only: the first of its recordings that
+ *  is in the folder, else any recording there, else '' (none at all). */
 function ampCab(a: AmpInfo): string {
-  const mine = a.cab.userIR && userIRNames.find((n) => a.cab.userIR!.test(n));
-  return mine ? `user:${mine}` : `builtin:${a.cab.builtin}`;
+  if (!realCabsOnly) return `builtin:${a.cab.builtin}`;
+  const file = a.cab.real.find((n) => userIRNames.includes(n)) ?? userIRNames[0];
+  return file ? `user:${file}` : '';
 }
 
 renderAmp();
-void listUserIRs();
+cabsListed = listUserIRs();
 
 // --- after the amp: delay and reverb ----------------------------------------------
 
@@ -1587,7 +1612,7 @@ function renderPresets(): void {
   factoryPresets.forEach((p, i) => {
     const amp = amps.find((a) => a.id === p.amp);
     if (amp && !ampListed(amp) && settings.preset !== `factory:${i}`) return;
-    const label = p.group ?? 'Factory';
+    const label = (onDesktop && p.artist) || (p.group ?? 'Factory');
     if (!groups.has(label)) groups.set(label, Object.assign(document.createElement('optgroup'), { label }));
     groups.get(label)!.append(new Option(p.group ? p.name.replace(`${p.group}: `, '') : p.name, `factory:${i}`));
   });
