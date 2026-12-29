@@ -8,6 +8,7 @@
 import type * as AlphaTab from '@coderline/alphatab';
 import { track } from './analytics.ts';
 import { migrated } from './migrate.ts';
+import { nativeOpenFile, onDesktop } from './nativerig.ts';
 
 interface TabState {
   file?: { source: 'folder' | 'browser'; folder?: string; name: string };
@@ -264,7 +265,12 @@ export function buildTabs(host: TabsHost): { el: HTMLElement; toggle(): boolean;
   }
 
   fileSel.addEventListener('change', () => void openSelected());
-  $('.tabs-open').addEventListener('click', () => $<HTMLInputElement>('.tabs-input').click());
+  $('.tabs-open').addEventListener('click', async () => {
+    const input = $<HTMLInputElement>('.tabs-input');
+    if (!onDesktop) return input.click();
+    const f = await nativeOpenFile('Open a tab', input.accept).catch(() => null);
+    if (f) void openFile(f);
+  });
   $<HTMLInputElement>('.tabs-input').addEventListener('change', (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) void openFile(f);

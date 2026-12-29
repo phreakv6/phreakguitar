@@ -3,7 +3,7 @@ import './migrate.ts'; // first: moves data saved by earlier versions
 import { kindOf, track } from './analytics.ts';
 import { Param, numPedalSlots } from './engine.ts';
 import { Rig, type Meters, type RigApi } from './rig.ts';
-import { NativeRig, nativeDevices, nativeEvents, onDesktop } from './nativerig.ts';
+import { NativeRig, nativeDevices, nativeEvents, nativeOpenFile, onDesktop } from './nativerig.ts';
 import { Knob, type KnobSpec } from './ui/knob.ts';
 import { factoryPedals, loadUserPedals, lookOf, saveUserPedals, userPedalInfo, type PedalControl, type PedalInfo } from './pedals.ts';
 import { buildDesigner, download, forkNetlist, parseParts } from './designer.ts';
@@ -595,7 +595,10 @@ outputSel.addEventListener('change', async () => {
 
 cabSel.addEventListener('change', async () => {
   if (cabSel.value === 'file') {
-    irFile.click();
+    // Back to the cab in use, so that after a cancel this can be chosen again.
+    cabSel.value = settings.cab;
+    if (onDesktop) await openIR(await nativeOpenFile('Load a cab IR', '.wav,.aif,.aiff,.flac,.mp3,.m4a').catch(openFailed));
+    else irFile.click();
     return;
   }
   showForget();
@@ -606,13 +609,19 @@ cabSel.addEventListener('change', async () => {
   await applyCab();
 });
 
-irFile.addEventListener('change', async () => {
+irFile.addEventListener('change', () => {
   const file = irFile.files?.[0];
   irFile.value = '';
-  if (!file) {
-    cabSel.value = settings.cab;
-    return;
-  }
+  void openIR(file);
+});
+
+function openFailed(err: unknown): null {
+  setStatus(describeError(err), 'error');
+  return null;
+}
+
+async function openIR(file: File | null | undefined): Promise<void> {
+  if (!file) return;
   try {
     const bytes = await file.arrayBuffer();
     // Decode once now: a file that isn't audio is refused before it's kept.
@@ -634,7 +643,7 @@ irFile.addEventListener('change', async () => {
     setStatus(`Couldn't read ${file.name} as audio.`, 'error');
     cabSel.value = settings.cab;
   }
-});
+}
 
 irForget.addEventListener('click', async () => {
   const key = cabSel.value;
@@ -1763,10 +1772,16 @@ $('#preset-export').addEventListener('click', () => {
   download('phreakguitar-presets.json', JSON.stringify(userPresets, null, 2), 'application/json');
 });
 const presetFile = $<HTMLInputElement>('#preset-file');
-$('#preset-import').addEventListener('click', () => presetFile.click());
-presetFile.addEventListener('change', async () => {
+$('#preset-import').addEventListener('click', async () => {
+  if (onDesktop) await importPresets(await nativeOpenFile('Import presets', '.json').catch(openFailed));
+  else presetFile.click();
+});
+presetFile.addEventListener('change', () => {
   const file = presetFile.files?.[0];
   presetFile.value = '';
+  void importPresets(file);
+});
+async function importPresets(file: File | null | undefined): Promise<void> {
   if (!file) return;
   try {
     const list = JSON.parse(await file.text());
@@ -1779,7 +1794,7 @@ presetFile.addEventListener('change', async () => {
   } catch {
     $('#preset-note').textContent = "That file isn't a PhreakGuitar preset file.";
   }
-});
+}
 
 afterSave = () => { showPresetEdited(); refreshStages(); };
 renderPresets();

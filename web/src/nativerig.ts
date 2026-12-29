@@ -41,6 +41,15 @@ export const nativeDevices = (): Promise<NativeDevices> => call({ type: 'devices
 /** Saves a text file where the player chooses; false if they cancel. */
 export const nativeSaveFile = (name: string, text: string): Promise<boolean> => call({ type: 'save-file', name, text });
 
+/** Asks for a file with one of these extensions ('.wav,.aif'); null if they cancel.
+ *  A web view only opens a file input's dialog straight after a click, which
+ *  choosing from a menu isn't. */
+export async function nativeOpenFile(title: string, extensions: string): Promise<File | null> {
+  const got = await call<{ name: string; data: string } | null>({ type: 'open-file', title, extensions });
+  if (!got) return null;
+  return new File([Uint8Array.from(atob(got.data), (c) => c.charCodeAt(0))], got.name);
+}
+
 interface NativeStatus {
   sampleRate: number; buffer: number;
   input: string; output: string; inputChannels: number;

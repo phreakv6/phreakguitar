@@ -79,6 +79,8 @@ public:
                     const auto message = args.isEmpty() ? juce::var() : args[0];
                     if (message["type"].toString() == "save-file")
                         saveFile (message, std::move (done));
+                    else if (message["type"].toString() == "open-file")
+                        openFile (message, std::move (done));
                     else
                         rig.handle (message, std::move (done));
                 })
@@ -107,6 +109,35 @@ private:
         });
     }
 
+    // Hands the page the file's name and contents, or null after a cancel.
+    void openFile (const juce::var& m, Web::NativeFunctionCompletion done)
+    {
+        const auto patterns = "*" + m["extensions"].toString().replace (",", ";*");
+        chooser = std::make_unique<juce::FileChooser> (m["title"].toString(), lastOpened, patterns);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, done] (const juce::FileChooser& c)
+        {
+            const auto file = c.getResult();
+            if (file == juce::File())
+                return done (juce::var());
+            lastOpened = file.getParentDirectory();
+            auto* reply = new juce::DynamicObject();
+            const juce::var result (reply);
+            juce::MemoryBlock data;
+            if (file.getSize() > 64 * 1024 * 1024)
+                reply->setProperty ("failed", file.getFileName() + " is too big to open here.");
+            else if (! file.loadFileAsData (data))
+                reply->setProperty ("failed", "Couldn't read " + file.getFileName() + ".");
+            else
+            {
+                reply->setProperty ("name", file.getFileName());
+                reply->setProperty ("data", juce::Base64::toBase64 (data.getData(), data.getSize()));
+            }
+            done (result);
+        });
+    }
+
+    juce::File lastOpened = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<Page> page;
     NativeRig rig; // last: stops before the page goes
